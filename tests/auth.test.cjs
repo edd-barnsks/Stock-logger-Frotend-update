@@ -232,7 +232,7 @@ test('recovery-email success is visible, and reopening restores the email form',
       }),
     },
   );
-  get('forgotCashier').events.click();
+  get('forgotPassword').events.click();
   assert.equal(get('resetStep1').classList.contains('hidden'), false);
   assert.equal(get('resetStep2').classList.contains('hidden'), true);
   get('resetUsername').value = 'cashier@example.com';
@@ -247,7 +247,7 @@ test('recovery-email success is visible, and reopening restores the email form',
   );
 
   get('closeResetSuccess').events.click();
-  get('forgotAdmin').events.click();
+  get('forgotPassword').events.click();
   assert.equal(get('resetStep1').classList.contains('hidden'), false);
   assert.equal(get('resetStep2').classList.contains('hidden'), true);
   assert.equal(get('resetUsername').value, '');
@@ -262,7 +262,7 @@ function loginHarness({ hash = '', loadAuth, loadBackground } = {}) {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   };
-  const buttons = [get('employeeSubmit'), get('adminSubmit')];
+  const buttons = [get('loginBtn')];
   const location = { hash, origin: 'https://example.com', href: '' };
   executeEntry(
     'src/login.ts',
@@ -278,7 +278,7 @@ function loginHarness({ hash = '', loadAuth, loadBackground } = {}) {
           events[name] = callback;
         },
       },
-      localStorage: { setItem: (key, value) => storage.set(key, value) },
+      localStorage: { setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
       requestAnimationFrame: (callback) => callback(),
     },
     {
@@ -316,31 +316,36 @@ test('refresh initializes login controls without requiring Supabase or window.lo
   assert.equal(login.authLoads, 0);
   assert.equal(login.events.load, undefined);
   assert.equal(login.get('loadingOverlay').classList.contains('hidden'), true);
-  assert.equal(login.get('tabCashier').classList.contains('active'), true);
-  login.get('tabAdmin').events.click();
-  assert.equal(
-    login.get('panelCashier').classList.contains('panel-hidden'),
-    true,
-  );
-  assert.equal(login.get('tabAdmin').classList.contains('active'), true);
+  assert.equal(typeof login.get('loginForm').events.submit, 'function');
 });
 
-test('refresh restores the Admin tab from the URL', async () => {
-  const login = loginHarness({ hash: '#admin' });
-  await settle();
-  assert.equal(login.get('tabAdmin').classList.contains('active'), true);
-  assert.equal(
-    login.get('panelAdmin').classList.contains('panel-hidden'),
-    false,
-  );
-  assert.equal(
-    login.get('panelCashier').classList.contains('panel-hidden'),
-    true,
-  );
-  login.location.hash = '#cashier';
-  login.events.hashchange();
-  assert.equal(login.get('tabCashier').classList.contains('active'), true);
-});
+for (const [hash, role] of [['', 'admin'], ['', 'employee'], ['#admin', 'employee'], ['#cashier', 'admin']]) {
+  test(`shared login uses verified ${role} role regardless of URL hash ${hash || '(none)'}`, async () => {
+    let request;
+    const login = loginHarness({ hash, loadAuth: () => ({
+      auth: { signInWithPassword: async (credentials) => {
+        request = credentials;
+        return { data: { user: { id: 'user-1', email: 'staff@example.com' } }, error: null };
+      } },
+      from: (table) => {
+        assert.equal(table, 'profiles');
+        return { select: () => ({ eq: (key, id) => {
+          assert.equal(key, 'id');
+          assert.equal(id, 'user-1');
+          return { single: async () => ({ data: { username: 'staff', role, active: true }, error: null }) };
+        } }) };
+      },
+    }) });
+    login.get('loginEmail').value = 'staff@example.com';
+    login.get('loginPassword').value = 'test-password';
+    login.submit('loginForm');
+    await settle();
+    assert.equal(request.email, 'staff@example.com');
+    assert.equal(request.password, 'test-password');
+    assert.equal(login.location.href, '/app.html');
+    assert.deepEqual(JSON.parse(login.storage.get('wh-session')), { username: 'staff', role });
+  });
+}
 
 test('returning to a browser-cached login page releases the overlay and buttons', async () => {
   const login = loginHarness();
@@ -359,12 +364,12 @@ test('returning to a browser-cached login page releases the overlay and buttons'
 
 test('missing configuration shows a form error and leaves the login controls usable', async () => {
   const login = loginHarness();
-  login.get('empUsername').value = 'cashier@example.com';
-  login.get('empPassword').value = 'test-password';
-  login.submit('employeeForm');
+  login.get('loginEmail').value = 'cashier@example.com';
+  login.get('loginPassword').value = 'test-password';
+  login.submit('loginForm');
   await settle();
-  assert.match(login.get('empMsg').textContent, /not configured/);
-  assert.equal(login.get('empMsg').classList.contains('visible'), true);
+  assert.match(login.get('loginMsg').textContent, /not configured/);
+  assert.equal(login.get('loginMsg').classList.contains('visible'), true);
   assert.equal(
     login.buttons.every((button) => !button.disabled),
     true,
@@ -372,17 +377,15 @@ test('missing configuration shows a form error and leaves the login controls usa
   assert.equal(login.get('loadingOverlay').classList.contains('hidden'), true);
 });
 
-test('a background failure does not break login or tab switching after refresh', async () => {
+test('a background failure does not break the shared login after refresh', async () => {
   const login = loginHarness({
     loadBackground: () => {
       throw new Error('WebGL unavailable');
     },
   });
   await settle();
-  login.get('tabAdmin').events.click();
-  assert.equal(login.get('tabAdmin').classList.contains('active'), true);
-  login.submit('adminForm');
-  assert.match(login.get('adminMsg').textContent, /email and password/);
+  login.submit('loginForm');
+  assert.match(login.get('loginMsg').textContent, /email and password/);
 });
 
 test('repeated form submissions create one sign-in request and recover on page return', async () => {
@@ -411,10 +414,10 @@ test('repeated form submissions create one sign-in request and recover on page r
       }),
     }),
   });
-  login.get('empUsername').value = 'cashier@example.com';
-  login.get('empPassword').value = 'test-password';
-  login.submit('employeeForm');
-  login.submit('employeeForm');
+  login.get('loginEmail').value = 'cashier@example.com';
+  login.get('loginPassword').value = 'test-password';
+  login.submit('loginForm');
+  login.submit('loginForm');
   await settle();
   assert.equal(signIns, 1);
   assert.equal(
@@ -449,11 +452,11 @@ for (const [error, expected] of [
         },
       }),
     });
-    login.get('empUsername').value = 'cashier@example.com';
-    login.get('empPassword').value = 'test-password';
-    login.submit('employeeForm');
+    login.get('loginEmail').value = 'cashier@example.com';
+    login.get('loginPassword').value = 'test-password';
+    login.submit('loginForm');
     await settle();
-    assert.equal(login.get('empMsg').textContent, expected);
+    assert.equal(login.get('loginMsg').textContent, expected);
     assert.equal(login.location.href, '');
     assert.equal(
       login.buttons.every((button) => !button.disabled),
@@ -471,11 +474,12 @@ test('login styles are linked in the document head before scripts initialize', (
 });
 
 for (const profile of [
-  { username: 'admin', role: 'admin', active: true },
+  { username: 'unknown', role: 'unknown', active: true },
   { username: 'cashier', role: 'employee', active: false },
+  { username: 'disabled-admin', role: 'admin', active: false },
   null,
 ]) {
-  test(`cashier login rejects an unauthorized profile: ${JSON.stringify(profile)}`, async () => {
+  test(`shared login rejects an unauthorized profile: ${JSON.stringify(profile)}`, async () => {
     let signedOut = false;
     const login = loginHarness({
       loadAuth: () => ({
@@ -486,9 +490,9 @@ for (const profile of [
         from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: profile, error: null }) }) }) }),
       }),
     });
-    login.get('empUsername').value = 'cashier@example.com';
-    login.get('empPassword').value = 'test-password';
-    login.submit('employeeForm');
+    login.get('loginEmail').value = 'cashier@example.com';
+    login.get('loginPassword').value = 'test-password';
+    login.submit('loginForm');
     await settle();
     assert.equal(signedOut, true);
     assert.equal(login.location.href, '');
@@ -496,3 +500,14 @@ for (const profile of [
     assert.equal(login.buttons.every((button) => !button.disabled), true);
   });
 }
+
+
+test('login page contains one shared form and no role selection controls', () => {
+  const html = readFileSync(resolve(__dirname, '..', 'index.html'), 'utf8');
+  assert.equal((html.match(/<form\b/g) ?? []).length, 1);
+  assert.match(html, /id="loginForm"/);
+  assert.match(html, /id="loginEmail"/);
+  assert.match(html, /id="loginPassword"/);
+  assert.match(html, /id="forgotPassword"/);
+  assert.doesNotMatch(html, /tabAdmin|tabCashier|Sign in as Admin|Sign in as Cashier|Sign-in role/);
+});

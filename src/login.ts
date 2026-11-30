@@ -35,7 +35,7 @@ function clearError(msgId: string) {
 let signInPending = false;
 function setSignInPending(pending: boolean) {
   signInPending = pending;
-  document.querySelectorAll<HTMLButtonElement>('#employeeForm button[type="submit"], #adminForm button[type="submit"]')
+  document.querySelectorAll<HTMLButtonElement>('#loginForm button[type="submit"]')
     .forEach((button) => { button.disabled = pending; });
 }
 
@@ -59,20 +59,16 @@ function authenticationErrorMessage(error: unknown): string {
   return 'Unable to connect. Please try again.';
 }
 
-async function signInForRole(
-  role: 'admin' | 'employee',
-  usernameInputId: string,
-  passwordInputId: string,
-  messageId: string
-) {
+async function signIn() {
+  const messageId = 'loginMsg';
   if (signInPending) return;
   clearError(messageId);
   const identifier = (
-    document.getElementById(usernameInputId) as HTMLInputElement
+    document.getElementById('loginEmail') as HTMLInputElement
   )?.value.trim();
 
   const password = (
-    document.getElementById(passwordInputId) as HTMLInputElement
+    document.getElementById('loginPassword') as HTMLInputElement
   )?.value;
 
   if (!identifier || !password) {
@@ -105,18 +101,10 @@ async function signInForRole(
       .eq('id', data.user.id)
       .single();
 
-    if (profileError || !profile || !profile.active) {
-      await supabase.auth.signOut();
+    if (profileError || !profile || profile.active !== true || !['admin', 'employee'].includes(profile.role)) {
+      localStorage.removeItem('wh-session');
+      await supabase.auth.signOut({ scope: 'local' });
       showError(messageId, 'Your account is inactive or not configured.');
-      return;
-    }
-
-    if (profile.role !== role) {
-      await supabase.auth.signOut();
-      showError(
-        messageId,
-        `Please use the ${profile.role === 'admin' ? 'Admin' : 'Cashier'} sign-in tab for this account.`
-      );
       return;
     }
 
@@ -131,7 +119,7 @@ async function signInForRole(
     );
 
     showLoader(
-      role === 'admin'
+      profile.role === 'admin'
         ? 'Authenticating as Admin...'
         : 'Authenticating as Cashier...'
     );
@@ -146,24 +134,9 @@ async function signInForRole(
   }
 }
 
-document.getElementById('employeeForm')?.addEventListener('submit', (e) => {
+document.getElementById('loginForm')?.addEventListener('submit', (e) => {
   e.preventDefault();
-  void signInForRole(
-    'employee',
-    'empUsername',
-    'empPassword',
-    'empMsg'
-  );
-});
-
-document.getElementById('adminForm')?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  void signInForRole(
-    'admin',
-    'adminUsername',
-    'adminPassword',
-    'adminMsg'
-  );
+  void signIn();
 });
 
 const resetOverlay = document.getElementById('resetModal') as HTMLElement;
@@ -187,8 +160,7 @@ function closeResetModal() {
   resetOverlay.classList.remove('open');
 }
 
-document.getElementById('forgotCashier')?.addEventListener('click', openResetModal);
-document.getElementById('forgotAdmin')?.addEventListener('click', openResetModal);
+document.getElementById('forgotPassword')?.addEventListener('click', openResetModal);
 document.getElementById('closeResetModal')?.addEventListener('click', closeResetModal);
 document.getElementById('cancelResetModal')?.addEventListener('click', closeResetModal);
 
@@ -255,29 +227,3 @@ void import('./login-background')
   .catch((error: unknown) => {
     console.error('The sign-in rack could not be initialized:', error);
   });
-
-const tabs = {
-  cashier: { btn: document.getElementById('tabCashier'), panel: document.getElementById('panelCashier') },
-  admin: { btn: document.getElementById('tabAdmin'), panel: document.getElementById('panelAdmin') },
-};
-function switchTab(active: 'cashier' | 'admin', updateHash = true) {
-  Object.entries(tabs).forEach(([key, { btn, panel }]) => {
-    const selected = key === active;
-    if (selected) {
-      btn?.classList.add('active');
-      panel?.classList.remove('panel-hidden');
-    } else {
-      btn?.classList.remove('active');
-      panel?.classList.add('panel-hidden');
-    }
-    btn?.setAttribute('aria-selected', String(selected));
-  });
-  if (updateHash && window.location.hash !== `#${active}`) window.location.hash = active;
-}
-tabs.cashier.btn?.addEventListener('click', () => switchTab('cashier'));
-tabs.admin.btn?.addEventListener('click', () => switchTab('admin'));
-function restoreSelectedTab() {
-  switchTab(window.location.hash === '#cashier' ? 'cashier' : 'admin', false);
-}
-restoreSelectedTab();
-window.addEventListener('hashchange', restoreSelectedTab);
