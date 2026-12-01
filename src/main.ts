@@ -1511,7 +1511,11 @@ $<HTMLFormElement>('#userForm')?.addEventListener('submit', async (event) => {
     return setModalMsg('userFormMessage', 'Enter the user’s first and last name.');
   }
 
-  if (!existing && (!email || password.length < 6)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
+    return setModalMsg('userFormMessage', 'Enter a valid email address.');
+  }
+
+  if (!existing && password.length < 6) {
     return setModalMsg('userFormMessage', 'Enter a valid email and a password of at least 6 characters.');
   }
 
@@ -1529,7 +1533,7 @@ $<HTMLFormElement>('#userForm')?.addEventListener('submit', async (event) => {
   const submitButton = $<HTMLFormElement>('#userForm')
     .querySelector<HTMLButtonElement>('button[type="submit"]');
   if (submitButton) submitButton.disabled = true;
-  if (submitButton && !existing) submitButton.textContent = 'Creating...';
+  if (submitButton) submitButton.textContent = existing ? 'Saving...' : 'Creating...';
 
   try {
     if (!existing) {
@@ -1579,21 +1583,35 @@ $<HTMLFormElement>('#userForm')?.addEventListener('submit', async (event) => {
       return;
     }
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        username,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-        active,
-      })
-      .eq('id', id);
-
-    if (error) {
-      console.error('Failed to update user:', error);
-      return setModalMsg('userFormMessage', `Failed to save user: ${error.message}`);
+    // Update Auth and the public profile together through the admin-only endpoint.
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      return setModalMsg('userFormMessage', 'Your session has expired. Sign in again.');
     }
+    const { data, error } = await supabase.functions.invoke('update-user', {
+      body: { userId: id, email, username, firstName, lastName, role, active },
+      headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+    });
+    if (error || data?.error) {
+      let detail = typeof data?.error === 'string' ? data.error : error?.message ?? 'Unknown error';
+      const response = error && 'context' in error ? error.context : null;
+      if (response instanceof Response) {
+        try {
+          const payload = await response.clone().json();
+          if (typeof payload?.error === 'string') detail = payload.error;
+        } catch { /* Preserve the SDK error when no JSON body is available. */ }
+      }
+      return setModalMsg('userFormMessage', `Failed to save user: ${detail}`);
+    }
+    if (data?.updated !== true || data.user?.id !== id || data.user.email !== email ||
+        data.user.username !== username || data.user.first_name !== firstName ||
+        data.user.last_name !== lastName || data.user.role !== role || data.user.active !== active) {
+      return setModalMsg('userFormMessage', 'The update was not confirmed. Check the user records before retrying.');
+    }
+    // Keep the displayed record current even if the subsequent list fetch fails.
+    users = users.map((entry) => entry.id === id
+      ? { ...entry, email, username, firstName, lastName, role, active }
+      : entry);
 
     if (isSelf && username !== existing.username) {
       localStorage.setItem('wh-session', JSON.stringify({ ...currentSession, username, role }));
@@ -1615,7 +1633,7 @@ $<HTMLFormElement>('#userForm')?.addEventListener('submit', async (event) => {
   } finally {
     if (submitButton) {
       submitButton.disabled = false;
-      if (!existing) submitButton.textContent = 'Add user';
+      submitButton.textContent = existing ? 'Save changes' : 'Add user';
     }
   }
 });
