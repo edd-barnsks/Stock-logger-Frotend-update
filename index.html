@@ -40,60 +40,28 @@
         <p class="auth-subtitle">Your inventory. Everything in order.</p>
       </header>
 
-      <div class="tab-switcher" role="tablist" aria-label="Sign-in role">
-        <button id="tabAdmin" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelAdmin">Admin</button>
-        <button id="tabCashier" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCashier">Cashier</button>
-      </div>
-
-      <div id="panelCashier" class="panel-hidden" role="tabpanel" aria-labelledby="tabCashier">
-        <form id="employeeForm" autocomplete="off" novalidate>
-          <div class="form-group">
-            <label class="form-label" for="empUsername">Email address</label>
-            <div class="input-wrap">
-              <input type="email" id="empUsername" class="auth-input" placeholder="you@company.com" required autocomplete="email" />
-            </div>
+      <form id="loginForm" autocomplete="off" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="loginEmail">Email address</label>
+          <div class="input-wrap">
+            <input type="email" id="loginEmail" class="auth-input" placeholder="you@company.com" required autocomplete="email" />
           </div>
-          <div class="form-group">
-            <label class="form-label" for="empPassword">Password</label>
-            <div class="input-wrap">
-              <input type="password" id="empPassword" class="auth-input" placeholder="Enter your password" required autocomplete="current-password" />
-            </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Password</label>
+          <div class="input-wrap">
+            <input type="password" id="loginPassword" class="auth-input" placeholder="Enter your password" required autocomplete="current-password" />
           </div>
+        </div>
 
-          <div class="auth-error" id="empMsg" role="status"></div>
+        <div class="auth-error" id="loginMsg" role="status"></div>
 
-          <button type="submit" id="empBtn" class="auth-submit">
-            <span id="empBtnText">Sign in as Cashier</span><span class="submit-arrow" aria-hidden="true">&#8599;</span>
-          </button>
+        <button type="submit" id="loginBtn" class="auth-submit">
+          <span id="loginBtnText">Sign in</span><span class="submit-arrow" aria-hidden="true">&#8599;</span>
+        </button>
 
-          <button type="button" class="auth-forgot" id="forgotCashier">Forgot password?</button>
-        </form>
-      </div>
-
-      <div id="panelAdmin" role="tabpanel" aria-labelledby="tabAdmin">
-        <form id="adminForm" autocomplete="off" novalidate>
-          <div class="form-group">
-            <label class="form-label" for="adminUsername">Email address</label>
-            <div class="input-wrap">
-              <input type="email" id="adminUsername" class="auth-input" placeholder="you@company.com" required autocomplete="email" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="adminPassword">Password</label>
-            <div class="input-wrap">
-              <input type="password" id="adminPassword" class="auth-input" placeholder="Enter your password" required autocomplete="current-password" />
-            </div>
-          </div>
-
-          <div class="auth-error" id="adminMsg" role="status"></div>
-
-          <button type="submit" id="adminBtn" class="auth-submit">
-            <span id="adminBtnText">Sign in as Admin</span><span class="submit-arrow" aria-hidden="true">&#8599;</span>
-          </button>
-
-          <button type="button" class="auth-forgot" id="forgotAdmin">Forgot password?</button>
-        </form>
-      </div>
+        <button type="button" class="auth-forgot" id="forgotPassword">Forgot password?</button>
+      </form>
 
       <p class="auth-note">Authorized personnel only</p>
     </div>
