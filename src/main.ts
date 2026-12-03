@@ -91,18 +91,12 @@ async function loadProductsFromSupabase() {
 
   if (error) {
     console.error('Failed to load products from Supabase:', error);
-    return;
+    return false;
   }
 
-  if (!data || data.length === 0) {
-    console.warn('Supabase products table is empty.');
-    return;
-  }
-
-  items = data.map((product, index) => {
-    const existingItem = items.find(
-      (item) => item.sku === product.sku
-    );
+  items = (data ?? []).map((product, index) => {
+    const existingItem = items.find((item) => item.sku === product.sku)
+      ?? savedRackSlots.find((item) => item.sku === product.sku);
 
     return {
       sku: product.sku,
@@ -115,6 +109,7 @@ async function loadProductsFromSupabase() {
 
   save();
   renderUI();
+  return true;
 }
 
 const seed: Item[] = [
@@ -127,7 +122,8 @@ function load<T>(key: string, fallback: T): T {
 }
 
 let users: User[] = [];
-let items: Item[] = load('wh-items', seed);
+const savedRackSlots: Item[] = load('wh-items', seed);
+let items: Item[] = [];
 
 async function loadSalesFromSupabase() {
   const { data: saleRows, error: salesError } = await supabase
@@ -775,6 +771,13 @@ $<HTMLFormElement>('#deliveryForm')?.addEventListener('submit', async (event) =>
 });
 
 let inventoryMode: 'movement' | 'products' = 'movement';
+function productPriceControl(item: Item, inCart = false): string {
+  const amount = currency(Number(item.price ?? 0));
+  const label = `Unit price for ${esc(item.name)}`;
+  return isAdmin()
+    ? `<button type="button" class="price-edit-button ${inCart ? 'cart-price' : ''}" data-edit-price="${esc(item.sku)}" aria-label="Edit ${label.toLowerCase()}" title="Edit saved unit price">${amount} <span aria-hidden="true">✎</span></button>`
+    : `<strong class="fixed-product-price ${inCart ? 'cart-price' : ''}" aria-label="${label}">${amount}</strong>`;
+}
 function renderInventoryProducts() {
   const search = ($<HTMLInputElement>('#inventoryProductSearch')?.value ?? '').trim().toLowerCase();
   const sort = $<HTMLSelectElement>('#inventoryProductSort')?.value ?? 'name';
@@ -789,6 +792,7 @@ function renderInventoryProducts() {
     <div class="product-mark" aria-hidden="true">${esc(item.name.slice(0, 1).toUpperCase())}</div>
     <div class="product-details"><span class="product-sku">${esc(item.sku)}</span><h3 title="${esc(item.name)}">${esc(item.name)}</h3><span class="stock-status ${item.qty < LOW ? 'stock-low' : ''}"><i></i>${item.qty} units on hand</span></div>
     <div class="inventory-product-meta"><div><span>UNIT PRICE</span><strong>${currency(Number(item.price ?? 0))}</strong></div><div><span>RACK / SLOT</span><strong>${Number.isInteger(item.slot) && item.slot < SLOTS ? `R${Math.floor(item.slot / COLS) + 1} / ${item.slot % COLS + 1}` : 'UNASSIGNED'}</strong></div></div>
+    ${isAdmin() ? `<button type="button" class="product-edit-button" data-edit-product="${esc(item.sku)}">Edit product</button>` : ''}
   </article>`).join('') : `<div class="sales-empty"><span class="empty-mark">⌕</span><strong>No matching products</strong><span>Try another name or SKU.</span></div>`;
 }
 function showInventoryTab(mode: 'movement' | 'products') {
@@ -1764,7 +1768,7 @@ function renderSales() {
         <span class="stock-badge ${item.qty <= 0 ? 'sold-out' : ''}">${item.qty <= 0 ? 'Sold out' : 'In stock'}</span>
         <div class="product-mark" aria-hidden="true">${esc(item.name.slice(0, 1).toUpperCase())}</div>
         <div class="product-details"><span class="product-sku">${esc(item.sku)}</span><h3>${esc(item.name)}</h3><span class="stock-status ${item.qty < LOW ? 'stock-low' : ''}"><i></i>${item.qty} units available</span></div>
-        <label class="product-price-label">Unit price<input class="product-price" type="number" min="0" step="0.01" value="${Number(item.price ?? 0).toFixed(2)}" data-price-sku="${esc(item.sku)}" aria-label="Unit price for ${esc(item.name)}" /></label>
+        <div class="product-price-label">Unit price${productPriceControl(item)}</div>
         <button type="button" class="add-product" data-add-sku="${esc(item.sku)}" ${item.qty <= (cart[item.sku] ?? 0) ? 'disabled' : ''} aria-label="Add ${esc(item.name)} to order">+</button>
       </article>`).join('')
     : `<div class="sales-empty"><span class="empty-mark">⌕</span><strong>${items.length ? 'No matching products' : 'No inventory yet'}</strong><span>${items.length ? 'Try another name or SKU.' : 'Add stock from the dashboard to start a sale.'}</span></div>`;
@@ -1772,7 +1776,7 @@ function renderSales() {
   const lines = Object.entries(cart).map(([sku, qty]) => ({ item: items.find((item) => item.sku === sku), qty })).filter((line) => line.item);
   const cartLines = $('#cartLines');
   if (cartLines) cartLines.innerHTML = lines.length
-    ? lines.map(({ item, qty }) => `<div class="cart-line" data-cart-line="${esc(item!.sku)}"><div class="cart-line-copy"><strong>${esc(item!.name)}</strong><span>${esc(item!.sku)}</span></div><div class="quantity-control"><button type="button" data-cart-action="minus" data-cart-sku="${esc(item!.sku)}" aria-label="Remove one ${esc(item!.name)}">−</button><span>${qty}</span><button type="button" data-cart-action="plus" data-cart-sku="${esc(item!.sku)}" aria-label="Add one ${esc(item!.name)}" ${qty >= item!.qty ? 'disabled' : ''}>+</button></div><label class="sr-only" for="cart-price-${esc(item!.sku)}">Unit price for ${esc(item!.name)}</label><input id="cart-price-${esc(item!.sku)}" class="cart-price" type="number" min="0" step="0.01" value="${Number(item!.price ?? 0).toFixed(2)}" data-price-sku="${esc(item!.sku)}" /><strong class="cart-line-total">${currency(Number(item!.price ?? 0) * qty)}</strong><button type="button" class="remove-line" data-cart-action="remove" data-cart-sku="${esc(item!.sku)}" aria-label="Remove ${esc(item!.name)} from order">×</button></div>`).join('')
+    ? lines.map(({ item, qty }) => `<div class="cart-line" data-cart-line="${esc(item!.sku)}"><div class="cart-line-copy"><strong>${esc(item!.name)}</strong><span>${esc(item!.sku)}</span></div><div class="quantity-control"><button type="button" data-cart-action="minus" data-cart-sku="${esc(item!.sku)}" aria-label="Remove one ${esc(item!.name)}">−</button><span>${qty}</span><button type="button" data-cart-action="plus" data-cart-sku="${esc(item!.sku)}" aria-label="Add one ${esc(item!.name)}" ${qty >= item!.qty ? 'disabled' : ''}>+</button></div>${productPriceControl(item!, true)}<strong class="cart-line-total">${currency(Number(item!.price ?? 0) * qty)}</strong><button type="button" class="remove-line" data-cart-action="remove" data-cart-sku="${esc(item!.sku)}" aria-label="Remove ${esc(item!.name)} from order">×</button></div>`).join('')
     : `<div class="cart-empty"><div class="cart-empty-icon">＋</div><strong>Your order is empty</strong><span>Add products from the catalog to get started.</span></div>`;
   const itemCount = $('#cartItemCount'); if (itemCount) itemCount.textContent = `${lines.length}`;
   const unitCount = $('#cartUnitCount'); if (unitCount) unitCount.textContent = `${cartUnits()}`;
@@ -1789,8 +1793,8 @@ function renderSales() {
   const totalNode = $('#cartTotal'); if (totalNode) totalNode.textContent = currency(total);
   const checkout = $<HTMLButtonElement>('#completeSale'); if (checkout) checkout.disabled = !lines.length || lines.some(({ item }) => !(Number(item!.price) > 0));
   const priceMissing = lines.some(({ item }) => !(Number(item!.price) > 0));
-  if (priceMissing) setSalesMessage('saleMessage', 'Set a unit price for each product before payment.');
-  else if ($('#saleMessage')?.textContent === 'Set a unit price for each product before payment.') setSalesMessage('saleMessage', '');
+  if (priceMissing) setSalesMessage('saleMessage', 'A product has no valid price. Ask an administrator to set its unit price before payment.');
+  else if ($('#saleMessage')?.textContent === 'A product has no valid price. Ask an administrator to set its unit price before payment.') setSalesMessage('saleMessage', '');
 
   const returnSearch = ($<HTMLInputElement>('#returnSearch')?.value ?? '').trim().toLowerCase();
   const visibleSales = sales.filter((sale) => `${sale.id} ${sale.customer} ${sale.reference} ${sale.lines.map((line) => `${line.sku} ${line.name}`).join(' ')}`.toLowerCase().includes(returnSearch));
@@ -1840,15 +1844,84 @@ $('#productSort')?.addEventListener('change', renderSales);
 $('#returnSearch')?.addEventListener('input', renderSales);
 $('#recentSaleSearch')?.addEventListener('input', renderSales);
 $('#discountRate')?.addEventListener('input', renderSales);
-document.addEventListener('change', (event) => {
-  const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-price-sku]');
-  if (!input) return;
-  const item = items.find((entry) => entry.sku === input.dataset.priceSku);
-  const price = Number(input.value);
-  if (!item || !Number.isFinite(price) || price < 0) return;
-  item.price = price;
-  save();
-  renderSales();
+let productEditMode: 'price' | 'details' = 'details';
+let productEditPending = false;
+function openProductEditor(sku: string, mode: 'price' | 'details') {
+  if (!isAdmin() || productEditPending) return;
+  const item = items.find((entry) => entry.sku === sku);
+  if (!item) return;
+  productEditMode = mode;
+  $('#productEditTitle').textContent = mode === 'price' ? 'Edit unit price' : 'Edit product';
+  $<HTMLInputElement>('#productEditSku').value = item.sku;
+  $<HTMLInputElement>('#productEditName').value = item.name;
+  $<HTMLInputElement>('#productEditName').readOnly = mode === 'price';
+  $<HTMLInputElement>('#productEditPrice').value = Number(item.price ?? 0).toFixed(2);
+  const message = $('#productEditMessage');
+  message.textContent = '';
+  message.className = 'smodal-msg';
+  openModal('productEditModal');
+  $<HTMLInputElement>(mode === 'price' ? '#productEditPrice' : '#productEditName').focus();
+}
+function closeProductEditor() {
+  if (!productEditPending) closeModal('productEditModal');
+}
+$('#closeProductEdit')?.addEventListener('click', closeProductEditor);
+$('#cancelProductEdit')?.addEventListener('click', closeProductEditor);
+$('#productEditModal')?.addEventListener('click', (event) => {
+  if ((event.target as HTMLElement).id === 'productEditModal') closeProductEditor();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && $('#productEditModal')?.classList.contains('open')) closeProductEditor();
+});
+document.addEventListener('click', (event) => {
+  const target = event.target as HTMLElement;
+  const price = target.closest<HTMLButtonElement>('[data-edit-price]');
+  const product = target.closest<HTMLButtonElement>('[data-edit-product]');
+  if (price) openProductEditor(price.dataset.editPrice!, 'price');
+  else if (product) openProductEditor(product.dataset.editProduct!, 'details');
+});
+$<HTMLFormElement>('#productEditForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!isAdmin() || productEditPending) return;
+  const sku = $<HTMLInputElement>('#productEditSku').value;
+  const item = items.find((entry) => entry.sku === sku);
+  const name = $<HTMLInputElement>('#productEditName').value.trim();
+  const priceText = $<HTMLInputElement>('#productEditPrice').value.trim();
+  const price = Number(priceText);
+  if (!item || !name || name.length > 160 || !priceText || !Number.isFinite(price) || price < 0 || price > 99999999.99 || Math.abs(price * 100 - Math.round(price * 100)) > 0.0001) {
+    return setModalMsg('productEditMessage', 'Enter a product name and a non-negative price with up to two decimal places.');
+  }
+  const button = $<HTMLButtonElement>('#saveProductEdit');
+  productEditPending = true;
+  button.disabled = true;
+  button.textContent = 'Saving...';
+  try {
+    const { data, error } = await supabase.rpc('admin_update_product_details', {
+      p_sku: sku,
+      p_name: productEditMode === 'details' ? name : null,
+      p_price: price,
+    });
+    if (error) return setModalMsg('productEditMessage', `Could not save product: ${error.message}`);
+    if (!data || data.sku !== sku || Number(data.selling_price) !== price ||
+        (productEditMode === 'details' && data.name !== name)) {
+      return setModalMsg('productEditMessage', 'The database did not confirm the update. Refresh before retrying.');
+    }
+    // Do not change stock, rack position or historical sales when editing details.
+    const current = items.find((entry) => entry.sku === sku);
+    if (current) { current.name = String(data.name); current.price = Number(data.selling_price); }
+    save(); renderUI();
+    recordAudit('Inventory', 'Product updated', `Product ${sku}: ${data.name}; unit price ${currency(price)}.`);
+    closeModal('productEditModal');
+    setSalesMessage('inventoryProductMessage', 'Product details saved.', true);
+    setSalesMessage('saleMessage', 'Product price saved.', true);
+  } catch (error) {
+    console.error('Product update failed:', error);
+    setModalMsg('productEditMessage', 'Could not confirm the product update. Refresh before retrying.');
+  } finally {
+    productEditPending = false;
+    button.disabled = false;
+    button.textContent = 'Save changes';
+  }
 });
 $('#productCatalog')?.addEventListener('click', (event) => {
   const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-add-sku]');
@@ -1875,7 +1948,20 @@ function updateFulfillmentFields() {
 $('#saleFulfillment')?.addEventListener('change', updateFulfillmentFields);
 updateFulfillmentFields();
 
+let checkoutPending = false;
 $<HTMLButtonElement>('#completeSale')?.addEventListener('click', async () => {
+  if (checkoutPending) return;
+  checkoutPending = true;
+  try {
+  const quoted = Object.entries(cart).map(([sku, qty]) => ({ sku, qty, price: items.find((entry) => entry.sku === sku)?.price }));
+  if (!await loadProductsFromSupabase()) {
+    setSalesMessage('saleMessage', 'Unable to verify current prices. Please retry before completing payment.');
+    return;
+  }
+  if (quoted.some((line) => items.find((entry) => entry.sku === line.sku)?.price !== line.price || cart[line.sku] !== line.qty) || Object.keys(cart).length !== quoted.length) {
+    setSalesMessage('saleMessage', 'Product prices or order items changed. Review the updated order, then proceed again.');
+    return;
+  }
   const lines = Object.entries(cart).map(([sku, qty]) => ({
     item: items.find((entry) => entry.sku === sku),
     qty,
@@ -1899,7 +1985,7 @@ $<HTMLButtonElement>('#completeSale')?.addEventListener('click', async () => {
   if (lines.some(({ item }) => !(Number(item!.price) > 0))) {
     setSalesMessage(
       'saleMessage',
-      'Set a unit price for each product before payment.'
+      'A product has no valid price. Ask an administrator to set its unit price before payment.'
     );
     return;
   }
@@ -2043,6 +2129,12 @@ $<HTMLButtonElement>('#completeSale')?.addEventListener('click', async () => {
       : `Sale ${saleNumber} completed! Total: ₱${total.toFixed(2)}.${forDelivery ? ' Added to delivery log.' : ''}`,
     !deliverySaveError
   );
+  } catch (error) {
+    console.error('Checkout request failed:', error);
+    setSalesMessage('saleMessage', 'Unable to confirm checkout. Check recent sales before retrying.');
+  } finally {
+    checkoutPending = false;
+  }
 });
 
 $('#salesHistory')?.addEventListener('click', async (event) => {
@@ -2202,6 +2294,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-sales-view]').forEach((tab) 
 $('#viewAllReturns')?.addEventListener('click', () => { showSalesView('returns'); switchView('sales'); });
 
 void loadProductsFromSupabase();
+window.addEventListener('focus', () => { void loadProductsFromSupabase(); });
+window.addEventListener('hashchange', () => {
+  if (['#sales-pos', '#inventory-products'].includes(window.location.hash)) void loadProductsFromSupabase();
+});
 void loadInventoryHistoryFromSupabase();
 void loadSalesFromSupabase();
 void loadReturnsFromSupabase();

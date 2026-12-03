@@ -124,6 +124,7 @@
                 <option value="low">Stock (low to high)</option>
               </select>
             </label>
+            <p id="inventoryProductMessage" class="sales-message" role="status"></p>
             <div id="inventoryProductCatalog" class="product-catalog inventory-products" aria-live="polite"></div>
           </section>
         </div>
@@ -365,6 +366,22 @@
               </div>
               <button id="logoutBtn" class="btn-danger">Log out</button>
             </div>
+          </div>
+        </div>
+
+        <div id="productEditModal" data-admin-only class="settings-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="productEditTitle">
+          <div class="settings-modal supplier-modal">
+            <button class="settings-modal-close" id="closeProductEdit" type="button" aria-label="Close">×</button>
+            <div class="smodal-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 20 9-9-4-4-9 9-1 5 5-1ZM15 9l4 4M3 3h10M3 3v18h2"/></svg></div>
+            <h3 class="smodal-title" id="productEditTitle">Edit product</h3>
+            <p class="smodal-sub">Update the saved product name or unit price. Stock and SKU are unchanged.</p>
+            <form id="productEditForm" class="smodal-form" autocomplete="off">
+              <div class="smodal-field"><label for="productEditSku">SKU (fixed)</label><input id="productEditSku" readonly /></div>
+              <div class="smodal-field"><label for="productEditName">Product name</label><input id="productEditName" maxlength="160" required /></div>
+              <div class="smodal-field"><label for="productEditPrice">Unit selling price (PHP)</label><input id="productEditPrice" type="number" min="0" max="99999999.99" step="0.01" required /></div>
+              <p id="productEditMessage" class="smodal-msg" role="status"></p>
+              <div class="smodal-actions"><button type="button" id="cancelProductEdit" class="btn-outline">Cancel</button><button type="submit" id="saveProductEdit" class="btn-auth" style="flex:1;">Save changes</button></div>
+            </form>
           </div>
         </div>
 

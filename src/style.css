@@ -1111,3 +1111,13 @@ tbody tr.pick:hover { background: var(--accent-soft); }
 html:not([data-admin-access]) [data-admin-only] {
   display: none !important;
 }
+
+/* Product editing uses the existing workspace palette and mono type. */
+.fixed-product-price { color: var(--text); font: 600 0.625rem var(--mono); text-align: right; }
+.price-edit-button, .product-edit-button { border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 600 0.625rem var(--mono); cursor: pointer; padding: 5px 6px; }
+.price-edit-button:hover, .product-edit-button:hover { border-color: var(--text); background: var(--panel-hover); }
+.price-edit-button:focus-visible, .product-edit-button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.price-edit-button { white-space: nowrap; max-width: 100%; }
+.product-edit-button { width: 100%; min-height: 29px; margin-top: 2px; text-transform: uppercase; }
+#productEditSku, #productEditName[readonly] { color: var(--muted); background: var(--bg); }
+#inventoryProductMessage:empty { display: none; }
