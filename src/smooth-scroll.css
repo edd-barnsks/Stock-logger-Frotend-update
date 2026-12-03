@@ -1,0 +1,17 @@
+html,
+body,
+body * {
+  scroll-behavior: smooth;
+}
+
+.is-wheel-scrolling {
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  body * {
+    scroll-behavior: auto;
+  }
+}

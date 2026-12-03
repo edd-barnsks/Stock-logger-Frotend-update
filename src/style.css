@@ -505,11 +505,19 @@ tbody tr.pick:hover { background: var(--accent-soft); }
 }
 
 .nav-submenu {
-  display: none;
+  display: flex;
   position: absolute;
   bottom: calc(100% + 6px);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 8px) scale(0.98);
+  transform-origin: bottom center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 220ms;
   background: var(--panel);
   border: 1px solid var(--line);
   padding: 6px;
@@ -518,7 +526,20 @@ tbody tr.pick:hover { background: var(--accent-soft); }
   box-shadow: 0 -8px 24px rgba(0,0,0,0.08);
   min-width: 120px;
 }
-.nav-submenu.open { display: flex; }
+.nav-submenu.open {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-submenu {
+    transform: translateX(-50%);
+    transition: none;
+  }
+}
 .nav-submenu a {
   padding: 8px 12px;
   color: var(--text-secondary);
@@ -736,10 +757,11 @@ tbody tr.pick:hover { background: var(--accent-soft); }
   padding-bottom: 20px;
 }
 .sales-header h1 { font-size: 1.25rem; letter-spacing: -0.03em; text-transform: none; }
-.movement-header { margin-bottom: 18px; padding-bottom: 20px; }
+.movement-header { justify-content: center; text-align: center; margin-bottom: 18px; padding-bottom: 20px; }
 .movement-header h1 { font-size: 1.25rem; letter-spacing: -0.03em; text-transform: none; }
 .movement-header .eyebrow { color: var(--muted); margin: 0 0 6px; font: 600 0.625rem/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; }
-.movement-panel { max-width: 680px; padding: 24px; }
+#movementView .sales-tabs { justify-content: center; }
+.movement-panel { max-width: 680px; margin: 0 auto; padding: 24px; }
 .movement-panel #form { display: grid; gap: 16px; }
 .movement-panel #form label { display: grid; gap: 6px; }
 .movement-panel #form input { width: 100%; }
